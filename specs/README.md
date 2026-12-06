@@ -9,3 +9,4 @@ Every backlog ticket becomes a spec here before any code is written.
 
 | Ticket | Title | Status |
 | --- | --- | --- |
+| [TASK-001](TASK-001-scoring-metrics.md) | Add BLEU, ROUGE-L, and exact-match scorers | ready |
