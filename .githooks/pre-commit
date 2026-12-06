@@ -1,0 +1,12 @@
+#!/usr/bin/env sh
+# Git pre-commit gate. Catches what humans and agents both might miss:
+# leaked secrets, lint, types and failing tests. One command, no bypass.
+set -e
+echo "pre-commit: secret scan"
+node scripts/factory/scan-secrets.mjs --staged
+echo "pre-commit: lint"
+.venv/bin/ruff check .
+echo "pre-commit: typecheck"
+.venv/bin/mypy src tests --no-error-summary
+echo "pre-commit: tests"
+.venv/bin/pytest -q

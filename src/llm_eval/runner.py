@@ -1,0 +1,50 @@
+from __future__ import annotations
+
+import anthropic
+from anthropic.types import TextBlock
+
+from .judge import LLMJudge
+from .models import EvalCase, EvalResult, EvalScore, EvalSuiteResult
+
+
+class EvalRunner:
+    """Run a list of eval cases against a model and score them with an LLM judge."""
+
+    def __init__(
+        self,
+        model: str = "claude-sonnet-4-6",
+        judge: LLMJudge | None = None,
+        client: anthropic.Anthropic | None = None,
+    ) -> None:
+        self.model = model
+        self._client = client or anthropic.Anthropic()
+        self._judge = judge or LLMJudge(client=self._client)
+
+    def run(self, suite_id: str, cases: list[EvalCase]) -> EvalSuiteResult:
+        results: list[EvalResult] = []
+        for case in cases:
+            actual = self._call_model(case.input)
+            result = self._judge.judge(case, actual)
+            results.append(result)
+        return EvalSuiteResult(suite_id=suite_id, model=self.model, results=results)
+
+    def _call_model(self, prompt: str) -> str:
+        message = self._client.messages.create(
+            model=self.model,
+            max_tokens=1024,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        return next((b.text for b in message.content if isinstance(b, TextBlock)), "")
+
+    def run_exact_match(self, suite_id: str, cases: list[EvalCase]) -> EvalSuiteResult:
+        """Score each case by exact string match against `case.expected` (no LLM judge call)."""
+        results: list[EvalResult] = []
+        for case in cases:
+            actual = self._call_model(case.input)
+            score = (
+                EvalScore.PASS
+                if case.expected is not None and actual.strip() == case.expected.strip()
+                else EvalScore.FAIL
+            )
+            results.append(EvalResult(case_id=case.id, score=score, actual=actual))
+        return EvalSuiteResult(suite_id=suite_id, model=self.model, results=results)
