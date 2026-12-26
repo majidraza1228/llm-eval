@@ -23,6 +23,17 @@ def test_runner_exact_match_fail(runner: EvalRunner, mock_client: MagicMock) -> 
     assert suite.results[0].score == EvalScore.FAIL
 
 
+def test_runner_with_scorer_skips_judge(
+    runner_with_scorer: EvalRunner, mock_client: MagicMock
+) -> None:
+    # AC5: scorer path calls model once only — no judge call
+    mock_client.messages.create.return_value = make_model_response("4")
+    cases = [EvalCase(id="c1", input="2+2?", expected="4")]
+    suite = runner_with_scorer.run("test-suite", cases)
+    assert suite.results[0].score == EvalScore.PASS
+    assert mock_client.messages.create.call_count == 1  # model only, no judge
+
+
 def test_runner_llm_judge(runner: EvalRunner, mock_client: MagicMock) -> None:
     mock_client.messages.create.side_effect = [
         make_model_response("Paris"),

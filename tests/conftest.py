@@ -6,6 +6,7 @@ import pytest
 
 from llm_eval.judge import LLMJudge
 from llm_eval.runner import EvalRunner
+from llm_eval.scorers import ExactMatchScorer
 
 
 def _make_text_message(
@@ -57,6 +58,11 @@ def judge(mock_client: MagicMock) -> LLMJudge:
 @pytest.fixture()
 def runner(mock_client: MagicMock) -> EvalRunner:
     return EvalRunner(client=mock_client)
+
+
+@pytest.fixture()
+def runner_with_scorer(mock_client: MagicMock) -> EvalRunner:
+    return EvalRunner(client=mock_client, scorer=ExactMatchScorer())
 
 
 def make_judge_response(verdict: str, reasoning: str = "looks good") -> anthropic.types.Message:

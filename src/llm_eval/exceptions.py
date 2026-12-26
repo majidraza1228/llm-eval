@@ -8,3 +8,7 @@ class JudgeError(LLMEvalError):
 
 class RunnerError(LLMEvalError):
     """Raised when the eval runner encounters an unrecoverable error."""
+
+
+class ScorerError(LLMEvalError):
+    """Raised when a scorer cannot produce a valid result."""

@@ -12,6 +12,9 @@ dependencies = [
     "pydantic>=2.10.0",
 ]
 
+[project.scripts]
+llm-eval = "llm_eval.cli:main"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3.0",
