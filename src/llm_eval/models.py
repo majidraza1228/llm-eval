@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -25,12 +27,18 @@ class EvalResult(BaseModel):
     actual: str
     reasoning: str | None = None
     latency_ms: int | None = None
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    judge_tokens_in: int | None = None
+    judge_tokens_out: int | None = None
 
 
 class EvalSuiteResult(BaseModel):
     suite_id: str
     model: str
     results: list[EvalResult]
+    run_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     @property
     def pass_rate(self) -> float:

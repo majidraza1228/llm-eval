@@ -12,6 +12,8 @@ def test_runner_exact_match_pass(runner: EvalRunner, mock_client: MagicMock) -> 
     suite = runner.run_exact_match("test-suite", cases)
     assert suite.results[0].score == EvalScore.PASS
     assert suite.pass_rate == 1.0
+    assert suite.results[0].tokens_in == 50
+    assert suite.results[0].tokens_out == 10
 
 
 def test_runner_exact_match_fail(runner: EvalRunner, mock_client: MagicMock) -> None:
@@ -30,3 +32,7 @@ def test_runner_llm_judge(runner: EvalRunner, mock_client: MagicMock) -> None:
     suite = runner.run("geo-suite", cases)
     assert suite.results[0].score == EvalScore.PASS
     assert mock_client.messages.create.call_count == 2
+    assert suite.results[0].tokens_in == 50
+    assert suite.results[0].tokens_out == 10
+    assert suite.results[0].judge_tokens_in == 100
+    assert suite.results[0].judge_tokens_out == 20

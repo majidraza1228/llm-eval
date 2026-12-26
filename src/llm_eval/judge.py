@@ -1,12 +1,29 @@
 from __future__ import annotations
 
 import time
+from typing import Any
 
 import anthropic
-from anthropic.types import TextBlock
+from anthropic.types import ToolUseBlock
 
 from .exceptions import JudgeError
 from .models import EvalCase, EvalResult, EvalScore
+
+_VERDICT_TOOL: Any = {
+    "name": "submit_verdict",
+    "description": "Submit a binary evaluation verdict with one-sentence reasoning.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "verdict": {"type": "string", "enum": ["PASS", "FAIL"]},
+            "reasoning": {
+                "type": "string",
+                "description": "One sentence explaining the verdict.",
+            },
+        },
+        "required": ["verdict", "reasoning"],
+    },
+}
 
 _JUDGE_PROMPT = """\
 You are a strict evaluator. Given the task input, expected answer (if provided), \
@@ -20,10 +37,6 @@ Expected answer:
 
 Actual answer:
 {actual}
-
-Reply with exactly one line in this format:
-VERDICT: PASS|FAIL
-REASONING: <one sentence>
 """
 
 
@@ -46,31 +59,32 @@ class LLMJudge:
         message = self._client.messages.create(
             model=self.model,
             max_tokens=256,
+            tools=[_VERDICT_TOOL],
+            tool_choice={"type": "tool", "name": "submit_verdict"},
             messages=[{"role": "user", "content": prompt}],
         )
         latency_ms = (time.monotonic_ns() - t0) // 1_000_000
-        raw = next((b.text for b in message.content if isinstance(b, TextBlock)), "")
-        score, reasoning = self._parse(raw, case.id)
+
+        tool_block = next(
+            (b for b in message.content if isinstance(b, ToolUseBlock)),
+            None,
+        )
+        if tool_block is None:
+            raise JudgeError(f"case {case.id}: no tool_use block in judge response")
+
+        inp = tool_block.input
+        raw_verdict = str(inp.get("verdict", ""))
+        reasoning = str(inp.get("reasoning", ""))
+
+        if raw_verdict not in ("PASS", "FAIL"):
+            raise JudgeError(f"case {case.id}: unrecognised verdict {raw_verdict!r}")
+
         return EvalResult(
             case_id=case.id,
-            score=score,
+            score=EvalScore.PASS if raw_verdict == "PASS" else EvalScore.FAIL,
             actual=actual,
             reasoning=reasoning,
             latency_ms=latency_ms,
+            judge_tokens_in=message.usage.input_tokens,
+            judge_tokens_out=message.usage.output_tokens,
         )
-
-    def _parse(self, raw: str, case_id: str) -> tuple[EvalScore, str]:
-        score = EvalScore.FAIL
-        reasoning = ""
-        for line in raw.splitlines():
-            if line.startswith("VERDICT:"):
-                verdict = line.split(":", 1)[1].strip().upper()
-                if verdict == "PASS":
-                    score = EvalScore.PASS
-                elif verdict == "FAIL":
-                    score = EvalScore.FAIL
-                else:
-                    raise JudgeError(f"case {case_id}: unrecognised verdict {verdict!r}")
-            elif line.startswith("REASONING:"):
-                reasoning = line.split(":", 1)[1].strip()
-        return score, reasoning

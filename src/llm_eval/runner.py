@@ -23,28 +23,37 @@ class EvalRunner:
     def run(self, suite_id: str, cases: list[EvalCase]) -> EvalSuiteResult:
         results: list[EvalResult] = []
         for case in cases:
-            actual = self._call_model(case.input)
+            actual, tokens_in, tokens_out = self._call_model(case.input)
             result = self._judge.judge(case, actual)
-            results.append(result)
+            results.append(
+                result.model_copy(update={"tokens_in": tokens_in, "tokens_out": tokens_out})
+            )
         return EvalSuiteResult(suite_id=suite_id, model=self.model, results=results)
 
-    def _call_model(self, prompt: str) -> str:
+    def _call_model(self, prompt: str) -> tuple[str, int, int]:
         message = self._client.messages.create(
             model=self.model,
             max_tokens=1024,
             messages=[{"role": "user", "content": prompt}],
         )
-        return next((b.text for b in message.content if isinstance(b, TextBlock)), "")
+        text = next((b.text for b in message.content if isinstance(b, TextBlock)), "")
+        return text, message.usage.input_tokens, message.usage.output_tokens
 
     def run_exact_match(self, suite_id: str, cases: list[EvalCase]) -> EvalSuiteResult:
         """Score each case by exact string match against `case.expected` (no LLM judge call)."""
         results: list[EvalResult] = []
         for case in cases:
-            actual = self._call_model(case.input)
+            actual, tokens_in, tokens_out = self._call_model(case.input)
             score = (
                 EvalScore.PASS
                 if case.expected is not None and actual.strip() == case.expected.strip()
                 else EvalScore.FAIL
             )
-            results.append(EvalResult(case_id=case.id, score=score, actual=actual))
+            results.append(EvalResult(
+                case_id=case.id,
+                score=score,
+                actual=actual,
+                tokens_in=tokens_in,
+                tokens_out=tokens_out,
+            ))
         return EvalSuiteResult(suite_id=suite_id, model=self.model, results=results)
